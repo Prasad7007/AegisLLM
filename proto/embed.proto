@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package embed.v1;
+
+option go_package = "github.com/Prasad7007/aegisllm/proto/gen/go/embedv1;embedv1";
+
+service EmbedderService {
+  rpc Embed (EmbedRequest) returns (EmbedResponse);
+}
+
+message EmbedRequest {
+  string text = 1;
+}
+
+message EmbedResponse {
+  repeated float vector = 1;
+  int32 dimensions = 2;
+  int64 latency_ms = 3;
+}

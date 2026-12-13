@@ -1,0 +1,49 @@
+[project]
+name = "aegis-embedder"
+version = "0.1.0"
+description = "gRPC embedding sidecar for AegisLLM using fastembed ONNX runtime"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastembed>=0.4.2",
+    "grpcio>=1.68.0",
+    "grpcio-tools>=1.68.0",
+    "protobuf>=5.28.0",
+]
+
+[dependency-groups]
+dev = [
+    "grpc-stubs>=1.53.0",
+    "mypy>=1.13.0",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+    "types-protobuf>=5.28.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "../../proto/gen/python"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+mypy_path = ["../../proto/gen/python"]
+exclude = ["proto/gen/python", ".venv"]
+
+[[tool.mypy.overrides]]
+module = ["embed_pb2", "embed_pb2_grpc"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = "embedder.server"
+disallow_untyped_calls = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../../proto/gen/python"]
