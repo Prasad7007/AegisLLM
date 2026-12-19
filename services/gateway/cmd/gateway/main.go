@@ -10,12 +10,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Prasad7007/aegisllm/services/gateway/internal/auth"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/cache"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/config"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/embedclient"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/handler"
+	"github.com/Prasad7007/aegisllm/services/gateway/internal/middleware"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/proxy"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -38,6 +41,20 @@ func main() {
 		os.Exit(1)
 	}
 
+	pgPool, err := pgxpool.New(ctx, cfg.PostgresDSN)
+	if err != nil {
+		cancel()
+		logger.Error("failed to create postgres pool", "error", err)
+		os.Exit(1)
+	}
+	defer pgPool.Close()
+
+	if err := pgPool.Ping(ctx); err != nil {
+		cancel()
+		logger.Error("failed to connect to postgres", "error", err)
+		os.Exit(1)
+	}
+
 	semanticCache := cache.NewSemanticCache(redisClient, cfg.CacheSimilarityThreshold, cfg.CacheTTLSeconds)
 	if err := semanticCache.EnsureIndex(ctx); err != nil {
 		cancel()
@@ -53,6 +70,13 @@ func main() {
 	}
 	defer embedder.Close()
 
+	tenantRepo := auth.NewPostgresTenantRepo(pgPool)
+	authenticator := auth.NewAuthenticator(
+		tenantRepo,
+		cfg.AuthCacheSize,
+		time.Duration(cfg.AuthCacheTTLSeconds)*time.Second,
+	)
+
 	upstream := proxy.NewUpstreamClient(cfg.GroqBaseURL, cfg.GroqAPIKey)
 	chatHandler := handler.NewChatHandler(embedder, semanticCache, upstream, cfg.CacheMaxTemperature, logger)
 
@@ -62,7 +86,10 @@ func main() {
 	router.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
-	router.POST("/v1/chat/completions", chatHandler.HandleChatCompletions)
+
+	v1 := router.Group("/v1")
+	v1.Use(middleware.RequireAuth(authenticator))
+	v1.POST("/chat/completions", chatHandler.HandleChatCompletions)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.GatewayPort,

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/cache"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/embedclient"
+	"github.com/Prasad7007/aegisllm/services/gateway/internal/middleware"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/models"
 	"github.com/Prasad7007/aegisllm/services/gateway/internal/proxy"
 	"github.com/gin-gonic/gin"
@@ -81,6 +82,9 @@ func (h *ChatHandler) HandleChatCompletions(c *gin.Context) {
 	}
 
 	tenantID := "default"
+	if tenant, ok := middleware.TenantFromContext(c); ok {
+		tenantID = tenant.ID
+	}
 	cacheEligible := req.EffectiveTemperature() <= h.maxTemperature
 	var promptVector []float32
 
